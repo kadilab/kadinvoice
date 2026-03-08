@@ -1,0 +1,369 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+// ──────────────────────────────────────────────
+// ENUMS
+// ──────────────────────────────────────────────
+
+enum Role {
+  SUPER_ADMIN
+  ADMIN
+  ACCOUNTANT
+  SALES
+}
+
+enum QuoteStatus {
+  DRAFT
+  SENT
+  ACCEPTED
+  REJECTED
+}
+
+enum InvoiceStatus {
+  DRAFT
+  SENT
+  PAID
+  CANCELLED
+  OVERDUE
+}
+
+enum StockMovementType {
+  IN
+  OUT
+  ADJUSTMENT
+}
+
+enum ExpenseCategory {
+  OFFICE
+  TRAVEL
+  SUPPLIES
+  UTILITIES
+  SALARY
+  MARKETING
+  OTHER
+}
+
+// ──────────────────────────────────────────────
+// MODELS
+// ──────────────────────────────────────────────
+
+model User {
+  id            String    @id @default(uuid())
+  email         String    @unique
+  password      String
+  firstName     String
+  lastName      String
+  role          Role      @default(SALES)
+  isActive      Boolean   @default(true)
+  avatar        String?
+  refreshToken  String?   @db.Text
+  companyId     String?
+  company       Company?  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  auditLogs     AuditLog[]
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@index([companyId])
+  @@index([email])
+}
+
+model Company {
+  id              String    @id @default(uuid())
+  name            String
+  email           String?
+  phone           String?
+  address         String?
+  city            String?
+  country         String?
+  postalCode      String?
+  logo            String?
+  logoDark        String?
+  website         String?
+  taxId           String?
+  currency        String    @default("EUR")
+  taxRate         Float     @default(20.0)
+  invoicePrefix   String    @default("INV")
+  quotePrefix     String    @default("QUO")
+  invoiceCounter  Int       @default(0)
+  quoteCounter    Int       @default(0)
+  legalMention    String?   @db.Text
+  bankName        String?
+  bankIban        String?
+  bankBic         String?
+  isActive        Boolean   @default(true)
+
+  users           User[]
+  clients         Client[]
+  products        Product[]
+  categories      Category[]
+  quotes          Quote[]
+  invoices        Invoice[]
+  expenses        Expense[]
+  suppliers       Supplier[]
+  auditLogs       AuditLog[]
+
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+}
+
+model Client {
+  id            String    @id @default(uuid())
+  name          String
+  contactName   String?
+  email         String?
+  phone         String?
+  address       String?
+  city          String?
+  country       String?
+  postalCode    String?
+  taxId         String?
+  notes         String?   @db.Text
+  balance       Float     @default(0)
+  isActive      Boolean   @default(true)
+  companyId     String
+  company       Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  quotes        Quote[]
+  invoices      Invoice[]
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@index([companyId])
+  @@index([name])
+}
+
+model Category {
+  id          String    @id @default(uuid())
+  name        String
+  description String?
+  companyId   String
+  company     Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  products    Product[]
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@unique([name, companyId])
+  @@index([companyId])
+}
+
+enum ProductType {
+  PRODUCT
+  SERVICE
+}
+
+model Product {
+  id              String          @id @default(uuid())
+  name            String
+  description     String?
+  type            ProductType     @default(PRODUCT)
+  sku             String?
+  barcode         String?
+  purchasePrice   Float           @default(0)
+  salePrice       Float           @default(0)
+  taxRate         Float           @default(20.0)
+  stock           Int             @default(0)
+  minStock        Int             @default(5)
+  unit            String          @default("unit")
+  isActive        Boolean         @default(true)
+  categoryId      String?
+  category        Category?       @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  companyId       String
+  company         Company         @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  quoteItems      QuoteItem[]
+  invoiceItems    InvoiceItem[]
+  stockMovements  StockMovement[]
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+
+  @@index([companyId])
+  @@index([sku])
+  @@index([barcode])
+}
+
+model StockMovement {
+  id          String            @id @default(uuid())
+  productId   String
+  product     Product           @relation(fields: [productId], references: [id], onDelete: Cascade)
+  type        StockMovementType
+  quantity    Int
+  reason      String?
+  reference   String?
+  createdAt   DateTime          @default(now())
+
+  @@index([productId])
+}
+
+model Quote {
+  id            String      @id @default(uuid())
+  number        String      @unique
+  clientId      String
+  client        Client      @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  companyId     String
+  company       Company     @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  status        QuoteStatus @default(DRAFT)
+  issueDate     DateTime    @default(now())
+  validUntil    DateTime?
+  subtotal      Float       @default(0)
+  taxAmount     Float       @default(0)
+  discount      Float       @default(0)
+  discountType  String      @default("percentage") // "percentage" or "fixed"
+  total         Float       @default(0)
+  notes         String?     @db.Text
+  terms         String?     @db.Text
+  items         QuoteItem[]
+  invoiceId     String?     @unique
+  invoice       Invoice?    @relation(fields: [invoiceId], references: [id])
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+
+  @@index([companyId])
+  @@index([clientId])
+}
+
+model QuoteItem {
+  id          String  @id @default(uuid())
+  quoteId     String
+  quote       Quote   @relation(fields: [quoteId], references: [id], onDelete: Cascade)
+  productId   String?
+  product     Product? @relation(fields: [productId], references: [id], onDelete: SetNull)
+  description String
+  quantity    Int     @default(1)
+  unitPrice   Float
+  taxRate     Float   @default(20.0)
+  discount    Float   @default(0)
+  total       Float   @default(0)
+
+  @@index([quoteId])
+}
+
+model Invoice {
+  id            String        @id @default(uuid())
+  number        String        @unique
+  clientId      String
+  client        Client        @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  companyId     String
+  company       Company       @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  status        InvoiceStatus @default(DRAFT)
+  issueDate     DateTime      @default(now())
+  dueDate       DateTime?
+  subtotal      Float         @default(0)
+  taxAmount     Float         @default(0)
+  discount      Float         @default(0)
+  discountType  String        @default("percentage")
+  total         Float         @default(0)
+  paidAmount    Float         @default(0)
+  notes         String?       @db.Text
+  terms         String?       @db.Text
+  items         InvoiceItem[]
+  quote         Quote?
+  payments      Payment[]
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  @@index([companyId])
+  @@index([clientId])
+  @@index([status])
+}
+
+model InvoiceItem {
+  id          String   @id @default(uuid())
+  invoiceId   String
+  invoice     Invoice  @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  productId   String?
+  product     Product? @relation(fields: [productId], references: [id], onDelete: SetNull)
+  description String
+  quantity    Int      @default(1)
+  unitPrice   Float
+  taxRate     Float    @default(20.0)
+  discount    Float    @default(0)
+  total       Float    @default(0)
+
+  @@index([invoiceId])
+}
+
+model Payment {
+  id          String   @id @default(uuid())
+  invoiceId   String
+  invoice     Invoice  @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  amount      Float
+  method      String   @default("cash") // cash, bank_transfer, check
+  reference   String?
+  notes       String?
+  paidAt      DateTime @default(now())
+  createdAt   DateTime @default(now())
+
+  @@index([invoiceId])
+}
+
+model Supplier {
+  id          String    @id @default(uuid())
+  name        String
+  contactName String?
+  email       String?
+  phone       String?
+  address     String?
+  companyId   String
+  company     Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  expenses    Expense[]
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@index([companyId])
+}
+
+model Expense {
+  id          String          @id @default(uuid())
+  description String          @db.Text
+  amount      Float
+  category    ExpenseCategory @default(OTHER)
+  date        DateTime        @default(now())
+  reference   String?
+  notes       String?     @db.Text
+  supplierId  String?
+  supplier    Supplier?       @relation(fields: [supplierId], references: [id], onDelete: SetNull)
+  companyId   String
+  company     Company         @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+
+  @@index([companyId])
+  @@index([category])
+}
+
+model AuditLog {
+  id          String   @id @default(uuid())
+  action      String
+  entity      String
+  entityId    String?
+  details     String?  @db.Text
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  companyId   String
+  company     Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  ipAddress   String?
+  createdAt   DateTime @default(now())
+
+  @@index([companyId])
+  @@index([userId])
+  @@index([entity])
+}
+
+  model Notification {
+    id          String   @id @default(uuid())
+    title       String
+    body        String?
+    read        Boolean  @default(false)
+    userId      String
+    user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+    companyId   String
+    company     Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+    createdAt   DateTime @default(now())
+
+    @@index([userId])
+    @@index([companyId])
+  }

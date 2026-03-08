@@ -1,0 +1,5 @@
+-- AlterTable
+ALTER TABLE `company` ADD COLUMN `logoDark` VARCHAR(191) NULL;
+
+-- AlterTable
+ALTER TABLE `product` ADD COLUMN `type` ENUM('PRODUCT', 'SERVICE') NOT NULL DEFAULT 'PRODUCT';
